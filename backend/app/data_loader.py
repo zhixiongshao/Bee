@@ -631,6 +631,100 @@ class DataStore:
             "chrom_label": chrom_label(chrom),
         }
 
+    def browser_track(
+        self,
+        chrom: str,
+        start: int,
+        end: int,
+        max_points: int = 1000,
+    ) -> dict:
+        """Fast Genome Browser track: at most max_points variants, no allele enrichment."""
+        if end < start:
+            start, end = end, start
+        if end - start > 5_000_000:
+            end = start + 5_000_000
+
+        genes_raw = self.genes_in_region(chrom, start, end)
+        genes = [
+            {
+                "gene_id": g.get("gene_id"),
+                "symbol": g.get("symbol"),
+                "chrom": g.get("chrom"),
+                "start": g.get("start"),
+                "end": g.get("end"),
+                "strand": g.get("strand"),
+                "exon_count": g.get("exon_count"),
+            }
+            for g in genes_raw
+        ]
+
+        total = 0
+        items: list[dict] = []
+
+        if self._variants_db and self._variants_db.exists():
+            con = sqlite3.connect(f"file:{self._variants_db}?mode=ro", uri=True)
+            cur = con.cursor()
+            total = cur.execute(
+                "SELECT COUNT(*) FROM variants WHERE chrom=? AND pos BETWEEN ? AND ?",
+                (chrom, start, end),
+            ).fetchone()[0]
+            rows = cur.execute(
+                """
+                SELECT chrom, pos, id, alt_freq
+                FROM variants
+                WHERE chrom=? AND pos BETWEEN ? AND ?
+                ORDER BY pos
+                LIMIT ?
+                """,
+                (chrom, start, end, max_points),
+            ).fetchall()
+            con.close()
+            items = [
+                {
+                    "chrom": r[0],
+                    "pos": r[1],
+                    "id": r[2],
+                    "af": r[3],
+                    "alt_freq": r[3],
+                }
+                for r in rows
+            ]
+        else:
+            matched = [
+                r
+                for r in self._load_variants_fallback()
+                if r["chrom"] == chrom and start <= r["pos"] <= end
+            ]
+            total = len(matched)
+            items = [
+                {
+                    "chrom": r["chrom"],
+                    "pos": r["pos"],
+                    "id": r["id"],
+                    "af": r.get("alt_freq"),
+                    "alt_freq": r.get("alt_freq"),
+                }
+                for r in matched[:max_points]
+            ]
+
+        truncated = total > len(items)
+        return {
+            "mode": "points",
+            "total": total,
+            "chrom": chrom,
+            "start": start,
+            "end": end,
+            "items": items,
+            "density": [],
+            "genes": genes,
+            "chrom_label": chrom_label(chrom),
+            "hint": (
+                f"当前区间共 {total} 个位点，页面最多显示前 {max_points} 个；缩小 Start/End 可看局部细节。"
+                if truncated
+                else None
+            ),
+        }
+
     def jbrowse_config_resolved(self) -> dict:
         cfg = json.loads(json.dumps(self.jbrowse_config))
         assembly = cfg.get("assembly", {})

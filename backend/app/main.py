@@ -167,6 +167,16 @@ def variants_region(
     )
 
 
+@app.get("/api/variants/track")
+def variants_track(
+    chrom: str,
+    start: int = Query(..., ge=1),
+    end: int = Query(..., ge=1),
+):
+    """Lightweight Genome Browser track: density overview or capped points."""
+    return get_store().browser_track(chrom=chrom, start=start, end=end)
+
+
 @app.get("/api/chromosomes")
 def chromosomes(main_only: bool = True):
     store = get_store()

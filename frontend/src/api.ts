@@ -33,6 +33,8 @@ export const api = {
   chromosomes: () => get<any>('/api/chromosomes'),
   variants: (params: Record<string, any>) =>
     get<any>(`/api/variants/region${qs(params)}`),
+  variantTrack: (params: Record<string, any>) =>
+    get<any>(`/api/variants/track${qs(params)}`),
   gene: (id: string) => get<any>(`/api/genes/${encodeURIComponent(id)}`),
   geneSearch: (q: string) => get<any>(`/api/genes/search${qs({ q })}`),
   manifest: () => get<any>('/api/download/manifest'),
